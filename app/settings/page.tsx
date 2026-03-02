@@ -1,269 +1,307 @@
 "use client";
 
-import { useState } from "react";
+import React, { FormEvent, useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
+import { createClient } from "@/lib/supabase/client";
+
+type BotRow = {
+  id: string;
+  // optional: keep in type if it exists in DB
+  bot_mode?: string | null;
+
+  brand: string | null;
+  website: string | null;
+  offer: string | null;
+  pricing: string | null;
+  primary_color: string | null;
+  secondary_color: string | null;
+  created_at?: string | null;
+};
 
 export default function SettingsPage() {
-  // Pretend these are loaded from DB
-  const [mode, setMode] = useState<"faith" | "business">("business");
-  const [name, setName] = useState("Aisha");
-  const [email, setEmail] = useState("you@example.com");
-  const [brand, setBrand] = useState("MindNest");
-  const [offer, setOffer] = useState("AI chat assistants for brands.");
-  const [pricing, setPricing] = useState("£25.99/month subscription.");
-  const [website, setWebsite] = useState("https://mindnest.co.uk");
+  const supabase = createClient();
+  const router = useRouter();
+
+  const [botId, setBotId] = useState<string | null>(null);
+
+  const [brand, setBrand] = useState("");
+  const [website, setWebsite] = useState("");
+  const [longPrompt, setLongPrompt] = useState("");
+  const [pricing, setPricing] = useState("");
   const [primaryColor, setPrimaryColor] = useState("#6c63ff");
   const [secondaryColor, setSecondaryColor] = useState("#ff6ce3");
 
-  function handleSave(e: React.FormEvent) {
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    async function load() {
+      setLoading(true);
+      setError(null);
+
+      const {
+        data: { user },
+      } = await supabase.auth.getUser();
+
+      if (!user) {
+        router.replace("/auth");
+        return;
+      }
+
+      // ✅ FIX: removed "mode" completely.
+      // Optional: include bot_mode if it exists in your table.
+      const { data, error } = await supabase
+        .from("bots")
+        .select(
+          "id, bot_mode, brand, website, offer, pricing, primary_color, secondary_color, created_at"
+        )
+        .eq("user_id", user.id)
+        .order("created_at", { ascending: false })
+        .limit(1)
+        .maybeSingle();
+
+      if (cancelled) return;
+
+      if (error) {
+        setError(error.message);
+        setLoading(false);
+        return;
+      }
+
+      if (!data) {
+        setError("No bot found. Please complete onboarding first.");
+        setLoading(false);
+        return;
+      }
+
+      const b = data as BotRow;
+
+      setBotId(b.id);
+      setBrand(b.brand || "");
+      setWebsite(b.website || "");
+      setLongPrompt(b.offer || "");
+      setPricing(b.pricing || "");
+      setPrimaryColor(b.primary_color || "#6c63ff");
+      setSecondaryColor(b.secondary_color || "#ff6ce3");
+
+      setLoading(false);
+    }
+
+    load();
+    return () => {
+      cancelled = true;
+    };
+  }, [router, supabase]);
+
+  async function handleSave(e: FormEvent) {
     e.preventDefault();
-    // TODO: push updates to Supabase later
-    // console.log({ mode, name, email, brand, offer, pricing, website, primaryColor, secondaryColor });
-    alert("Settings saved (placeholder) ✨");
+    if (!botId) return;
+
+    setSaving(true);
+    setError(null);
+
+    const updates = {
+      brand: brand.trim() || null,
+      website: website.trim() || null,
+      offer: longPrompt.trim(),
+      pricing: pricing.trim() || null,
+      primary_color: primaryColor,
+      secondary_color: secondaryColor,
+    };
+
+    const { error } = await supabase.from("bots").update(updates).eq("id", botId);
+
+    if (error) {
+      setError(error.message);
+      setSaving(false);
+      return;
+    }
+
+    setSaving(false);
+    alert("Saved ✨");
   }
 
   return (
-    <main
-      style={{
-        minHeight: "100vh",
-        background: "#050509",
-        color: "white",
-        display: "flex",
-        justifyContent: "center",
-        padding: "20px",
-      }}
-    >
-      <form
-        onSubmit={handleSave}
-        style={{
-          background: "#111",
-          padding: "24px",
-          borderRadius: "18px",
-          width: "100%",
-          maxWidth: "540px",
-        }}
-      >
-        <h2 style={{ fontSize: "20px", marginBottom: "6px" }}>Bot settings</h2>
-        <p style={{ fontSize: "13px", opacity: 0.7, marginBottom: "18px" }}>
-          Update your chatbot details and appearance.
-        </p>
+    <main style={page(primaryColor, secondaryColor)}>
+      <div style={container}>
+        <h1 style={title}>Bot settings</h1>
+        <p style={subtitle}>Edit what you wrote — this is what your bot uses.</p>
 
-        {/* MODE */}
-        <label style={{ fontSize: "13px" }}>Mode</label>
-        <div style={{ display: "flex", gap: "10px", marginTop: "8px" }}>
-          <button
-            type="button"
-            onClick={() => setMode("faith")}
-            style={{
-              flex: 1,
-              padding: "10px",
-              borderRadius: "12px",
-              background: mode === "faith" ? "#201c4d" : "#0d0d12",
-              border:
-                mode === "faith" ? "2px solid #6c63ff" : "1px solid #333",
-              color: "white",
-              cursor: "pointer",
-            }}
-          >
-            Faith-aligned
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setMode("business")}
-            style={{
-              flex: 1,
-              padding: "10px",
-              borderRadius: "12px",
-              background: mode === "business" ? "#201c4d" : "#0d0d12",
-              border:
-                mode === "business"
-                  ? "2px solid #6c63ff"
-                  : "1px solid #333",
-              color: "white",
-              cursor: "pointer",
-            }}
-          >
-            Business
-          </button>
-        </div>
-
-        {/* NAME */}
-        <div style={{ marginTop: "18px" }}>
-          <label>Owner name</label>
-          <input
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            style={{
-              width: "100%",
-              marginTop: "6px",
-              padding: "10px",
-              borderRadius: "10px",
-              background: "#0d0d12",
-              border: "1px solid #333",
-              color: "white",
-            }}
-          />
-        </div>
-
-        {/* EMAIL */}
-        <div style={{ marginTop: "14px" }}>
-          <label>Contact email</label>
-          <input
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            style={{
-              width: "100%",
-              marginTop: "6px",
-              padding: "10px",
-              borderRadius: "10px",
-              background: "#0d0d12",
-              border: "1px solid #333",
-              color: "white",
-            }}
-          />
-        </div>
-
-        {/* BRAND */}
-        <div style={{ marginTop: "14px" }}>
-          <label>Brand / business name</label>
-          <input
-            value={brand}
-            onChange={(e) => setBrand(e.target.value)}
-            style={{
-              width: "100%",
-              marginTop: "6px",
-              padding: "10px",
-              borderRadius: "10px",
-              background: "#0d0d12",
-              border: "1px solid #333",
-              color: "white",
-            }}
-          />
-        </div>
-
-        {/* OFFER */}
-        <div style={{ marginTop: "14px" }}>
-          <label>What do you sell / offer?</label>
-          <textarea
-            value={offer}
-            onChange={(e) => setOffer(e.target.value)}
-            rows={3}
-            style={{
-              width: "100%",
-              marginTop: "6px",
-              padding: "10px",
-              borderRadius: "10px",
-              background: "#0d0d12",
-              border: "1px solid #333",
-              color: "white",
-            }}
-          />
-        </div>
-
-        {/* PRICING */}
-        <div style={{ marginTop: "14px" }}>
-          <label>Pricing</label>
-          <textarea
-            value={pricing}
-            onChange={(e) => setPricing(e.target.value)}
-            rows={2}
-            style={{
-              width: "100%",
-              marginTop: "6px",
-              padding: "10px",
-              borderRadius: "10px",
-              background: "#0d0d12",
-              border: "1px solid #333",
-              color: "white",
-            }}
-          />
-        </div>
-
-        {/* WEBSITE */}
-        <div style={{ marginTop: "14px" }}>
-          <label>Website</label>
-          <input
-            value={website}
-            onChange={(e) => setWebsite(e.target.value)}
-            style={{
-              width: "100%",
-              marginTop: "6px",
-              padding: "10px",
-              borderRadius: "10px",
-              background: "#0d0d12",
-              border: "1px solid #333",
-              color: "white",
-            }}
-          />
-        </div>
-
-        {/* COLOUR GRADIENT */}
-        <div style={{ marginTop: "18px" }}>
-          <label>Chatbot colour gradient</label>
-          <p style={{ fontSize: "11px", opacity: 0.7, marginTop: "4px" }}>
-            Change how your bot looks for customers.
-          </p>
-
-          <div
-            style={{
-              marginTop: "10px",
-              display: "flex",
-              alignItems: "center",
-              gap: "12px",
-            }}
-          >
-            <div>
-              <p style={{ fontSize: "11px", marginBottom: "4px" }}>
-                Start colour
-              </p>
-              <input
-                type="color"
-                value={primaryColor}
-                onChange={(e) => setPrimaryColor(e.target.value)}
-                style={{ width: "40px", height: "40px", border: "none" }}
+        <form onSubmit={handleSave} style={card}>
+          {loading ? (
+            <p style={{ opacity: 0.75 }}>Loading your settings…</p>
+          ) : (
+            <>
+              <label style={label}>Long prompt</label>
+              <textarea
+                value={longPrompt}
+                onChange={(e) => setLongPrompt(e.target.value)}
+                required
+                style={bigPrompt}
+                placeholder="Describe your business, tone, goals, and what the bot should do..."
               />
-            </div>
 
-            <div>
-              <p style={{ fontSize: "11px", marginBottom: "4px" }}>
-                End colour
-              </p>
+              <label style={label}>Business name</label>
               <input
-                type="color"
-                value={secondaryColor}
-                onChange={(e) => setSecondaryColor(e.target.value)}
-                style={{ width: "40px", height: "40px", border: "none" }}
+                value={brand}
+                onChange={(e) => setBrand(e.target.value)}
+                style={input}
+                placeholder="e.g. Glowe Skincare"
               />
-            </div>
 
-            <div
-              style={{
-                flex: 1,
-                height: "40px",
-                borderRadius: "12px",
-                border: "1px solid #333",
-                background: `linear-gradient(135deg, ${primaryColor}, ${secondaryColor})`,
-              }}
-            />
-          </div>
-        </div>
+              <label style={label}>Website (optional)</label>
+              <input
+                value={website}
+                onChange={(e) => setWebsite(e.target.value)}
+                style={input}
+                placeholder="https://..."
+              />
 
-        <button
-          type="submit"
-          style={{
-            width: "100%",
-            marginTop: "24px",
-            padding: "12px",
-            borderRadius: "12px",
-            background: "#6c63ff",
-            color: "white",
-            fontWeight: "bold",
-            cursor: "pointer",
-          }}
-        >
-          Save changes
-        </button>
-      </form>
+              <label style={label}>Pricing</label>
+              <textarea
+                value={pricing}
+                onChange={(e) => setPricing(e.target.value)}
+                style={textarea}
+                placeholder="Example: £150 setup, then £30/month…"
+              />
+
+              <label style={label}>Gradient colours</label>
+              <div style={{ display: "flex", gap: 10, marginTop: 8, alignItems: "center" }}>
+                <input
+                  type="color"
+                  value={primaryColor}
+                  onChange={(e) => setPrimaryColor(e.target.value)}
+                  style={colorPicker}
+                />
+                <input
+                  type="color"
+                  value={secondaryColor}
+                  onChange={(e) => setSecondaryColor(e.target.value)}
+                  style={colorPicker}
+                />
+                <div
+                  style={{
+                    flex: 1,
+                    height: 42,
+                    borderRadius: 12,
+                    border: "1px solid rgba(255,255,255,0.12)",
+                    background: `linear-gradient(135deg, ${primaryColor}, ${secondaryColor})`,
+                  }}
+                />
+              </div>
+
+              {error && <p style={errorText}>{error}</p>}
+
+              <button style={btn} disabled={saving}>
+                {saving ? "Saving..." : "Save changes"}
+              </button>
+            </>
+          )}
+        </form>
+      </div>
     </main>
   );
 }
+
+/* ---------- styles ---------- */
+
+const page = (c1: string, c2: string): React.CSSProperties => ({
+  minHeight: "100vh",
+  background: `radial-gradient(circle at top, rgba(167,212,255,0.65) 0%, #050509 60%)`,
+  color: "white",
+});
+
+const container: React.CSSProperties = {
+  maxWidth: 900,
+  margin: "0 auto",
+  padding: "60px 20px",
+};
+
+const title: React.CSSProperties = {
+  textAlign: "center",
+  fontSize: 56,
+  fontWeight: 900,
+  letterSpacing: "-0.03em",
+};
+
+const subtitle: React.CSSProperties = {
+  textAlign: "center",
+  opacity: 0.75,
+  marginTop: 10,
+};
+
+const card: React.CSSProperties = {
+  marginTop: 30,
+  background: "rgba(255,255,255,0.08)",
+  border: "1px solid rgba(255,255,255,0.10)",
+  borderRadius: 20,
+  padding: 20,
+  boxShadow: "0 20px 60px rgba(0,0,0,0.45)",
+};
+
+const bigPrompt: React.CSSProperties = {
+  width: "100%",
+  minHeight: 160,
+  borderRadius: 16,
+  padding: 14,
+  background: "white",
+  color: "black",
+  border: "1px solid rgba(0,0,0,0.06)",
+  outline: "none",
+  fontSize: 16,
+  lineHeight: 1.4,
+};
+
+const label: React.CSSProperties = {
+  display: "block",
+  marginTop: 14,
+  fontSize: 13,
+  opacity: 0.8,
+};
+
+const input: React.CSSProperties = {
+  width: "100%",
+  padding: 12,
+  marginTop: 6,
+  borderRadius: 12,
+  background: "#0d0d12",
+  border: "1px solid #333",
+  color: "white",
+  outline: "none",
+};
+
+const textarea: React.CSSProperties = {
+  ...input,
+  minHeight: 90,
+  resize: "vertical",
+  lineHeight: 1.4,
+};
+
+const colorPicker: React.CSSProperties = {
+  width: 46,
+  height: 46,
+  border: "none",
+  background: "transparent",
+  cursor: "pointer",
+};
+
+const btn: React.CSSProperties = {
+  width: "100%",
+  marginTop: 18,
+  padding: 12,
+  borderRadius: 12,
+  background: "#ff7a1a",
+  border: "none",
+  fontWeight: 900,
+  cursor: "pointer",
+  color: "black",
+};
+
+const errorText: React.CSSProperties = {
+  color: "#f87171",
+  marginTop: 12,
+  whiteSpace: "pre-wrap",
+};

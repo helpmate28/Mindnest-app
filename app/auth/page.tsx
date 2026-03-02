@@ -5,9 +5,6 @@ import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 
 const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000";
-const STRIPE_PAYMENT_LINK =
-  process.env.NEXT_PUBLIC_STRIPE_PAYMENT_LINK ||
-  "https://buy.stripe.com/3cI6oG7Vr9dP3w71iIawo01";
 
 export default function AuthPage() {
   const router = useRouter();
@@ -19,16 +16,45 @@ export default function AuthPage() {
 
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [message, setMessage] = useState<string | null>(null);
+
+  async function routeAfterAuth() {
+    // Decide whether to send user to onboarding or dashboard
+    const {
+      data: { user },
+      error: userErr,
+    } = await supabase.auth.getUser();
+
+    if (userErr) throw userErr;
+    if (!user) throw new Error("User not found.");
+
+    const { data: bots, error: botsErr } = await supabase
+      .from("bots")
+      .select("id")
+      .eq("user_id", user.id)
+      .limit(1);
+
+    if (botsErr) throw botsErr;
+
+    router.refresh();
+
+    if (bots && bots.length > 0) {
+      router.replace("/dashboard");
+    } else {
+      router.replace("/onboarding");
+    }
+  }
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
     setError(null);
+    setMessage(null);
     setLoading(true);
 
     try {
       if (tab === "login") {
         const { error } = await supabase.auth.signInWithPassword({
-          email,
+          email: email.trim(),
           password,
         });
         if (error) throw error;
@@ -37,20 +63,32 @@ export default function AuthPage() {
         const { data } = await supabase.auth.getSession();
         if (!data.session) throw new Error("Session not found yet. Try again.");
 
-        router.refresh();
-        router.replace("/dashboard");
+        // ✅ IMPORTANT: don’t always send them to onboarding
+        await routeAfterAuth();
         return;
       }
 
-      // ✅ SIGNUP -> Stripe
-      const { error: signUpError } = await supabase.auth.signUp({
-        email,
+      // ✅ SIGNUP
+      const { data, error: signUpError } = await supabase.auth.signUp({
+        email: email.trim(),
         password,
-        options: { emailRedirectTo: `${SITE_URL}/dashboard` },
+        options: {
+          // If email confirmation is enabled, Supabase will use this after verify
+          emailRedirectTo: `${SITE_URL}/onboarding`,
+        },
       });
       if (signUpError) throw signUpError;
 
-      window.location.href = STRIPE_PAYMENT_LINK;
+      // If email confirmation is OFF, session exists immediately -> route now
+      if (data.session) {
+        await routeAfterAuth();
+        return;
+      }
+
+      // If email confirmation is ON, there's no session yet
+      setMessage(
+        "Check your email to confirm your account, then you’ll land on onboarding."
+      );
     } catch (err: any) {
       setError(err?.message || "Something went wrong");
     } finally {
@@ -172,6 +210,12 @@ export default function AuthPage() {
               </p>
             )}
 
+            {message && (
+              <p style={{ color: "#a7f3d0", fontSize: 12, marginTop: 10 }}>
+                {message}
+              </p>
+            )}
+
             <button type="submit" disabled={loading} style={primaryBtn}>
               {loading
                 ? tab === "login"
@@ -181,6 +225,18 @@ export default function AuthPage() {
                 ? "Login"
                 : "Create account"}
             </button>
+
+            {/* ✅ Trial notice only on Sign Up */}
+            {tab === "signup" && (
+              <div style={trialNotice}>
+                <strong>
+                  Your 7-day free trial starts as soon as you create your account.
+                </strong>
+                <div style={{ marginTop: 6, opacity: 0.85 }}>
+                  No card needed. Cancel anytime during the trial.
+                </div>
+              </div>
+            )}
           </form>
         </div>
       </div>
@@ -220,6 +276,17 @@ const linkBtn: React.CSSProperties = {
   textDecoration: "underline",
   padding: 0,
 };
+
+const trialNotice: React.CSSProperties = {
+  marginTop: 14,
+  padding: "14px 14px",
+  borderRadius: 12,
+  background: "rgba(255,255,255,0.06)",
+  border: "1px solid rgba(255,255,255,0.12)",
+  fontSize: 13,
+  lineHeight: 1.35,
+};
+
 
 
 

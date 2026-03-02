@@ -1,10 +1,8 @@
 // FILE: app/embed/[id]/page.tsx
-// ✅ Fix: removes owner_name/contact_email fields (since your DB doesn't have them)
-// ✅ Uses OpenAI via /api/chat
 
 "use client";
 
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useParams } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 
@@ -27,7 +25,6 @@ export default function PublicChatPage() {
   const supabase = createClient();
   const params = useParams<{ id: string }>();
 
-  // /embed/[id] where id === bots.public_id
   const publicId = useMemo(() => {
     const raw = (params as any)?.id;
     return Array.isArray(raw) ? raw[0] : raw || "";
@@ -41,6 +38,9 @@ export default function PublicChatPage() {
   const [messages, setMessages] = useState<Msg[]>([
     { role: "assistant", text: "Loading…" },
   ]);
+
+  // ✅ Auto-scroll ref
+  const bottomRef = useRef<HTMLDivElement | null>(null);
 
   const chips = useMemo(
     () => [
@@ -59,7 +59,6 @@ export default function PublicChatPage() {
       setLoading(true);
       setErr(null);
 
-      // ✅ IMPORTANT: only select columns that exist in your bots table
       const { data, error } = await supabase
         .from("bots")
         .select("id, public_id, brand, offer, pricing, website, ready")
@@ -92,15 +91,20 @@ export default function PublicChatPage() {
     })();
   }, [publicId, supabase]);
 
+  // ✅ Auto-scroll when messages change
+  useEffect(() => {
+    bottomRef.current?.scrollIntoView({ behavior: "smooth" });
+  }, [messages]);
+
   async function onSend(textOverride?: string) {
     const text = (textOverride ?? input).trim();
     if (!text) return;
 
-    // add user message
+    // Add user msg
     setMessages((m) => [...m, { role: "user", text }]);
     setInput("");
 
-    // add typing bubble
+    // Add typing bubble
     setMessages((m) => [...m, { role: "assistant", text: "Typing..." }]);
 
     try {
@@ -134,9 +138,7 @@ Website: ${bot?.website || ""}
 
       const data = await res.json();
 
-      if (!res.ok) {
-        throw new Error(data?.error || "Request failed");
-      }
+      if (!res.ok) throw new Error(data?.error || "Request failed");
 
       setMessages((m) => [
         ...m.slice(0, -1), // remove Typing...
@@ -193,6 +195,7 @@ Website: ${bot?.website || ""}
 
       {/* Chat */}
       <div style={wrap}>
+        {/* ✅ Messages panel now scrolls properly */}
         <div style={panel}>
           {messages.map((m, i) => (
             <div
@@ -213,8 +216,12 @@ Website: ${bot?.website || ""}
               </button>
             ))}
           </div>
+
+          {/* ✅ scroll target */}
+          <div ref={bottomRef} />
         </div>
 
+        {/* Input stays pinned */}
         <div style={inputRow}>
           <input
             value={input}
@@ -238,13 +245,15 @@ Website: ${bot?.website || ""}
 
 /* styles */
 const page: React.CSSProperties = {
-  minHeight: "100vh",
+  height: "100vh", // ✅ not minHeight
   background: "#050509",
-  display: "grid",
-  gridTemplateRows: "64px 1fr",
+  display: "flex",
+  flexDirection: "column",
 };
 
 const header: React.CSSProperties = {
+  height: 64,
+  flexShrink: 0,
   background: "#1d4ed8",
   color: "white",
   padding: "14px 18px",
@@ -264,22 +273,26 @@ const miniBtn: React.CSSProperties = {
 };
 
 const wrap: React.CSSProperties = {
+  flex: 1,
+  minHeight: 0, // ✅ allows children to scroll
   maxWidth: 980,
   width: "100%",
   margin: "0 auto",
   padding: 18,
-  display: "grid",
-  gridTemplateRows: "1fr auto auto",
+  display: "flex",
+  flexDirection: "column",
+  gap: 14,
 };
 
 const panel: React.CSSProperties = {
+  flex: 1,
+  minHeight: 0, // ✅ SUPER IMPORTANT
   background: "rgba(255,255,255,0.06)",
   border: "1px solid rgba(255,255,255,0.08)",
   borderRadius: 18,
   padding: 18,
   color: "white",
-  overflow: "auto",
-  minHeight: 360,
+  overflowY: "auto", // ✅ scroll happens here
 };
 
 const bubble: React.CSSProperties = {
@@ -321,9 +334,9 @@ const chip: React.CSSProperties = {
 };
 
 const inputRow: React.CSSProperties = {
+  flexShrink: 0,
   display: "flex",
   gap: 10,
-  marginTop: 14,
 };
 
 const inputBox: React.CSSProperties = {
@@ -347,7 +360,7 @@ const sendBtn: React.CSSProperties = {
 };
 
 const footer: React.CSSProperties = {
-  marginTop: 10,
+  flexShrink: 0,
   color: "white",
   opacity: 0.55,
   fontSize: 12,
