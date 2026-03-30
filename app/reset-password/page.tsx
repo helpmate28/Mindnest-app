@@ -1,17 +1,18 @@
 "use client";
 
 import { useState, FormEvent } from "react";
-import { supabase } from "@/lib/supabase";
+import { createClient } from "@/lib/supabase/client";
 import { useRouter } from "next/navigation";
 
 export default function ResetPasswordPage() {
+  const supabase = createClient();
+  const router = useRouter();
+
   const [password, setPassword] = useState("");
   const [passwordConfirm, setPasswordConfirm] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
-
-  const router = useRouter();
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
@@ -35,9 +36,7 @@ export default function ResetPasswordPage() {
 
     setLoading(true);
     try {
-      const { error } = await supabase.auth.updateUser({
-        password,
-      });
+      const { error } = await supabase.auth.updateUser({ password });
       if (error) throw error;
 
       setMessage("Password updated! Redirecting you to login...");
@@ -52,28 +51,24 @@ export default function ResetPasswordPage() {
   }
 
   return (
-    <main
-      style={{
-        minHeight: "100vh",
-        background: "#0d0d0d",
-        color: "white",
-        display: "flex",
-        flexDirection: "column",
-        alignItems: "center",
-        justifyContent: "center",
-        padding: "20px",
-      }}
-    >
-      <div
-        style={{
-          background: "#111",
-          padding: "25px",
-          borderRadius: "12px",
-          width: "100%",
-          maxWidth: "420px",
-          boxShadow: "0 0 20px rgba(0,0,0,0.4)",
-        }}
-      >
+    <main style={{
+      minHeight: "100vh",
+      background: "#0d0d0d",
+      color: "white",
+      display: "flex",
+      flexDirection: "column",
+      alignItems: "center",
+      justifyContent: "center",
+      padding: "20px",
+    }}>
+      <div style={{
+        background: "#111",
+        padding: "25px",
+        borderRadius: "12px",
+        width: "100%",
+        maxWidth: "420px",
+        boxShadow: "0 0 20px rgba(0,0,0,0.4)",
+      }}>
         <h2 style={{ fontSize: "22px", marginBottom: "8px" }}>
           Choose a new password
         </h2>
@@ -82,25 +77,13 @@ export default function ResetPasswordPage() {
         </p>
 
         {error && (
-          <p
-            style={{
-              color: "#f97373",
-              fontSize: "12px",
-              marginBottom: "8px",
-            }}
-          >
+          <p style={{ color: "#f97373", fontSize: "12px", marginBottom: "8px" }}>
             {error}
           </p>
         )}
 
         {message && (
-          <p
-            style={{
-              color: "#4ade80",
-              fontSize: "12px",
-              marginBottom: "8px",
-            }}
-          >
+          <p style={{ color: "#4ade80", fontSize: "12px", marginBottom: "8px" }}>
             {message}
           </p>
         )}
@@ -121,6 +104,7 @@ export default function ResetPasswordPage() {
               background: "#0c0c0c",
               color: "white",
               fontSize: "13px",
+              boxSizing: "border-box",
             }}
           />
 
@@ -139,6 +123,7 @@ export default function ResetPasswordPage() {
               background: "#0c0c0c",
               color: "white",
               fontSize: "13px",
+              boxSizing: "border-box",
             }}
           />
 
