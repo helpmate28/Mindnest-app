@@ -14,6 +14,7 @@ type BotPublic = {
   pricing: string | null;
   website: string | null;
   ready: boolean | null;
+  primary_color: string | null;  // ← ADD THIS
 };
 
 type Msg = {
@@ -33,24 +34,19 @@ export default function PublicChatPage() {
   const [bot, setBot] = useState<BotPublic | null>(null);
   const [loading, setLoading] = useState(true);
   const [err, setErr] = useState<string | null>(null);
-
   const [input, setInput] = useState("");
   const [messages, setMessages] = useState<Msg[]>([
     { role: "assistant", text: "Loading…" },
   ]);
 
-  // ✅ Auto-scroll ref
   const bottomRef = useRef<HTMLDivElement | null>(null);
 
-  const chips = useMemo(
-    () => [
-      "Is there a refund policy?",
-      "How do I get started?",
-      "What are your business hours?",
-      "How can I contact support?",
-    ],
-    []
-  );
+  const chips = useMemo(() => [
+    "Is there a refund policy?",
+    "How do I get started?",
+    "What are your business hours?",
+    "How can I contact support?",
+  ], []);
 
   useEffect(() => {
     if (!publicId) return;
@@ -61,7 +57,7 @@ export default function PublicChatPage() {
 
       const { data, error } = await supabase
         .from("bots")
-        .select("id, public_id, brand, offer, pricing, website, ready")
+        .select("id, public_id, brand, offer, pricing, website, ready, primary_color") // ← ADD primary_color
         .eq("public_id", publicId)
         .maybeSingle();
 
@@ -80,18 +76,15 @@ export default function PublicChatPage() {
       const b = data as BotPublic;
       setBot(b);
 
-      setMessages([
-        {
-          role: "assistant",
-          text: `Hi! I’m the ${b.brand || "AI"} assistant. How can I help you today?`,
-        },
-      ]);
+      setMessages([{
+        role: "assistant",
+        text: `Hi! I'm the ${b.brand || "AI"} assistant. How can I help you today?`,
+      }]);
 
       setLoading(false);
     })();
   }, [publicId, supabase]);
 
-  // ✅ Auto-scroll when messages change
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages]);
@@ -100,11 +93,8 @@ export default function PublicChatPage() {
     const text = (textOverride ?? input).trim();
     if (!text) return;
 
-    // Add user msg
     setMessages((m) => [...m, { role: "user", text }]);
     setInput("");
-
-    // Add typing bubble
     setMessages((m) => [...m, { role: "assistant", text: "Typing..." }]);
 
     try {
@@ -127,21 +117,17 @@ Website: ${bot?.website || ""}
             { role: "system", content: systemPrompt },
             ...messages
               .filter((m) => m.text !== "Typing...")
-              .map((m) => ({
-                role: m.role,
-                content: m.text,
-              })),
+              .map((m) => ({ role: m.role, content: m.text })),
             { role: "user", content: text },
           ],
         }),
       });
 
       const data = await res.json();
-
       if (!res.ok) throw new Error(data?.error || "Request failed");
 
       setMessages((m) => [
-        ...m.slice(0, -1), // remove Typing...
+        ...m.slice(0, -1),
         { role: "assistant", text: data.reply || "No response." },
       ]);
     } catch (e: any) {
@@ -152,21 +138,18 @@ Website: ${bot?.website || ""}
     }
   }
 
+  // ← USE SAVED COLOUR, fallback to purple if none set
+  const brandColor = bot?.primary_color || "#5b5bff";
+
   if (loading) {
-    return (
-      <main style={page}>
-        <div style={centerCard}>Loading chat…</div>
-      </main>
-    );
+    return <main style={page}><div style={centerCard}>Loading chat…</div></main>;
   }
 
   if (err) {
     return (
       <main style={page}>
         <div style={centerCard}>
-          <div style={{ fontSize: 22, fontWeight: 900, marginBottom: 8 }}>
-            Not available
-          </div>
+          <div style={{ fontSize: 22, fontWeight: 900, marginBottom: 8 }}>Not available</div>
           <div style={{ opacity: 0.85, whiteSpace: "pre-wrap" }}>{err}</div>
         </div>
       </main>
@@ -175,15 +158,12 @@ Website: ${bot?.website || ""}
 
   return (
     <main style={page}>
-      {/* Header */}
-      <div style={header}>
+      {/* Header — NOW USES brandColor */}
+      <div style={{ ...header, background: brandColor }}>
         <div>
-          <div style={{ fontWeight: 900, fontSize: 18 }}>
-            {bot?.brand || "Chat"}
-          </div>
+          <div style={{ fontWeight: 900, fontSize: 18 }}>{bot?.brand || "Chat"}</div>
           <div style={{ opacity: 0.8, fontSize: 12 }}>AI Assistant</div>
         </div>
-
         <button
           style={miniBtn}
           onClick={() => setMessages(messages.slice(0, 1))}
@@ -193,46 +173,38 @@ Website: ${bot?.website || ""}
         </button>
       </div>
 
-      {/* Chat */}
       <div style={wrap}>
-        {/* ✅ Messages panel now scrolls properly */}
         <div style={panel}>
           {messages.map((m, i) => (
-            <div
-              key={i}
-              style={{
-                ...bubble,
-                ...(m.role === "user" ? userBubble : assistantBubble),
-              }}
-            >
+            <div key={i} style={{
+              ...bubble,
+              ...(m.role === "user"
+                ? { ...userBubble, background: `${brandColor}55`, borderColor: `${brandColor}88` }
+                : assistantBubble),
+            }}>
               {m.text}
             </div>
           ))}
 
           <div style={chipsRow}>
             {chips.map((t) => (
-              <button key={t} style={chip} onClick={() => onSend(t)}>
-                {t}
-              </button>
+              <button key={t} style={chip} onClick={() => onSend(t)}>{t}</button>
             ))}
           </div>
 
-          {/* ✅ scroll target */}
           <div ref={bottomRef} />
         </div>
 
-        {/* Input stays pinned */}
         <div style={inputRow}>
           <input
             value={input}
             onChange={(e) => setInput(e.target.value)}
             placeholder="Type your message…"
             style={inputBox}
-            onKeyDown={(e) => {
-              if (e.key === "Enter") onSend();
-            }}
+            onKeyDown={(e) => { if (e.key === "Enter") onSend(); }}
           />
-          <button style={sendBtn} onClick={() => onSend()}>
+          {/* Send button also uses brandColor */}
+          <button style={{ ...sendBtn, background: brandColor }} onClick={() => onSend()}>
             Send
           </button>
         </div>
@@ -245,7 +217,7 @@ Website: ${bot?.website || ""}
 
 /* styles */
 const page: React.CSSProperties = {
-  height: "100vh", // ✅ not minHeight
+  height: "100vh",
   background: "#050509",
   display: "flex",
   flexDirection: "column",
@@ -254,7 +226,6 @@ const page: React.CSSProperties = {
 const header: React.CSSProperties = {
   height: 64,
   flexShrink: 0,
-  background: "#1d4ed8",
   color: "white",
   padding: "14px 18px",
   display: "flex",
@@ -274,7 +245,7 @@ const miniBtn: React.CSSProperties = {
 
 const wrap: React.CSSProperties = {
   flex: 1,
-  minHeight: 0, // ✅ allows children to scroll
+  minHeight: 0,
   maxWidth: 980,
   width: "100%",
   margin: "0 auto",
@@ -286,13 +257,13 @@ const wrap: React.CSSProperties = {
 
 const panel: React.CSSProperties = {
   flex: 1,
-  minHeight: 0, // ✅ SUPER IMPORTANT
+  minHeight: 0,
   background: "rgba(255,255,255,0.06)",
   border: "1px solid rgba(255,255,255,0.08)",
   borderRadius: 18,
   padding: 18,
   color: "white",
-  overflowY: "auto", // ✅ scroll happens here
+  overflowY: "auto",
 };
 
 const bubble: React.CSSProperties = {
@@ -350,7 +321,6 @@ const inputBox: React.CSSProperties = {
 };
 
 const sendBtn: React.CSSProperties = {
-  background: "#5b5bff",
   color: "white",
   border: "none",
   borderRadius: 14,

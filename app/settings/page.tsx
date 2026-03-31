@@ -6,9 +6,7 @@ import { createClient } from "@/lib/supabase/client";
 
 type BotRow = {
   id: string;
-  // optional: keep in type if it exists in DB
   bot_mode?: string | null;
-
   brand: string | null;
   website: string | null;
   offer: string | null;
@@ -23,17 +21,16 @@ export default function SettingsPage() {
   const router = useRouter();
 
   const [botId, setBotId] = useState<string | null>(null);
-
   const [brand, setBrand] = useState("");
   const [website, setWebsite] = useState("");
   const [longPrompt, setLongPrompt] = useState("");
   const [pricing, setPricing] = useState("");
   const [primaryColor, setPrimaryColor] = useState("#6c63ff");
-  const [secondaryColor, setSecondaryColor] = useState("#ff6ce3");
 
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [saved, setSaved] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -42,22 +39,16 @@ export default function SettingsPage() {
       setLoading(true);
       setError(null);
 
-      const {
-        data: { user },
-      } = await supabase.auth.getUser();
+      const { data: { user } } = await supabase.auth.getUser();
 
       if (!user) {
         router.replace("/auth");
         return;
       }
 
-      // ✅ FIX: removed "mode" completely.
-      // Optional: include bot_mode if it exists in your table.
       const { data, error } = await supabase
         .from("bots")
-        .select(
-          "id, bot_mode, brand, website, offer, pricing, primary_color, secondary_color, created_at"
-        )
+        .select("id, bot_mode, brand, website, offer, pricing, primary_color, secondary_color, created_at")
         .eq("user_id", user.id)
         .order("created_at", { ascending: false })
         .limit(1)
@@ -84,16 +75,14 @@ export default function SettingsPage() {
       setWebsite(b.website || "");
       setLongPrompt(b.offer || "");
       setPricing(b.pricing || "");
+      // Load saved colour, fallback to default
       setPrimaryColor(b.primary_color || "#6c63ff");
-      setSecondaryColor(b.secondary_color || "#ff6ce3");
 
       setLoading(false);
     }
 
     load();
-    return () => {
-      cancelled = true;
-    };
+    return () => { cancelled = true; };
   }, [router, supabase]);
 
   async function handleSave(e: FormEvent) {
@@ -102,6 +91,7 @@ export default function SettingsPage() {
 
     setSaving(true);
     setError(null);
+    setSaved(false);
 
     const updates = {
       brand: brand.trim() || null,
@@ -109,10 +99,18 @@ export default function SettingsPage() {
       offer: longPrompt.trim(),
       pricing: pricing.trim() || null,
       primary_color: primaryColor,
-      secondary_color: secondaryColor,
+      secondary_color: primaryColor, // mirror same colour
     };
 
-    const { error } = await supabase.from("bots").update(updates).eq("id", botId);
+    console.log("Saving updates:", updates); // debug
+
+    const { error, data } = await supabase
+      .from("bots")
+      .update(updates)
+      .eq("id", botId)
+      .select(); // ← this forces Supabase to actually return & confirm the update
+
+    console.log("Save result:", data, error); // debug
 
     if (error) {
       setError(error.message);
@@ -121,11 +119,12 @@ export default function SettingsPage() {
     }
 
     setSaving(false);
-    alert("Saved ✨");
+    setSaved(true);
+    setTimeout(() => setSaved(false), 3000);
   }
 
   return (
-    <main style={page(primaryColor, secondaryColor)}>
+    <main style={page}>
       <div style={container}>
         <h1 style={title}>Bot settings</h1>
         <p style={subtitle}>Edit what you wrote — this is what your bot uses.</p>
@@ -168,32 +167,26 @@ export default function SettingsPage() {
                 placeholder="Example: £150 setup, then £30/month…"
               />
 
-              <label style={label}>Gradient colours</label>
-              <div style={{ display: "flex", gap: 10, marginTop: 8, alignItems: "center" }}>
+              <label style={label}>Brand colour</label>
+              <div style={{ display: "flex", gap: 12, marginTop: 8, alignItems: "center" }}>
                 <input
                   type="color"
                   value={primaryColor}
                   onChange={(e) => setPrimaryColor(e.target.value)}
                   style={colorPicker}
                 />
-                <input
-                  type="color"
-                  value={secondaryColor}
-                  onChange={(e) => setSecondaryColor(e.target.value)}
-                  style={colorPicker}
-                />
-                <div
-                  style={{
-                    flex: 1,
-                    height: 42,
-                    borderRadius: 12,
-                    border: "1px solid rgba(255,255,255,0.12)",
-                    background: `linear-gradient(135deg, ${primaryColor}, ${secondaryColor})`,
-                  }}
-                />
+                <div style={{
+                  width: 42,
+                  height: 42,
+                  borderRadius: 10,
+                  background: primaryColor,
+                  border: "1px solid rgba(255,255,255,0.15)",
+                }} />
+                <span style={{ fontSize: 13, opacity: 0.7 }}>{primaryColor}</span>
               </div>
 
               {error && <p style={errorText}>{error}</p>}
+              {saved && <p style={{ color: "#a7f3d0", marginTop: 12, fontSize: 13 }}>Saved successfully ✨</p>}
 
               <button style={btn} disabled={saving}>
                 {saving ? "Saving..." : "Save changes"}
@@ -208,11 +201,11 @@ export default function SettingsPage() {
 
 /* ---------- styles ---------- */
 
-const page = (c1: string, c2: string): React.CSSProperties => ({
+const page: React.CSSProperties = {
   minHeight: "100vh",
   background: `radial-gradient(circle at top, rgba(167,212,255,0.65) 0%, #050509 60%)`,
   color: "white",
-});
+};
 
 const container: React.CSSProperties = {
   maxWidth: 900,
